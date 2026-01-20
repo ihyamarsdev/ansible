@@ -1,0 +1,51 @@
+---
+- name: Copy File/Folder from Server to Local (Download)
+  hosts: all
+  gather_facts: false
+  vars_prompt:
+    - name: remote_path
+      prompt: "Enter the full path of the file/folder on the SERVER to copy (e.g., /var/www/html/)"
+      private: no
+    - name: local_dest
+      prompt: "Enter the LOCAL destination path (e.g., /home/user/downloads/)"
+      private: no
+
+  tasks:
+    - name: Create timestamp for temporary file
+      ansible.builtin.set_fact:
+        timestamp: "{{ lookup('pipe', 'date +%Y%m%d%H%M%S') }}"
+
+    - name: Archive key files/folders on server
+      ansible.builtin.archive:
+        path: "{{ remote_path }}"
+        dest: "/tmp/archive_{{ timestamp }}.tar.gz"
+        format: gz
+
+    - name: Ensure local destination exists
+      delegate_to: localhost
+      ansible.builtin.file:
+        path: "{{ local_dest }}"
+        state: directory
+
+    - name: Download archive to local machine
+      ansible.builtin.fetch:
+        src: "/tmp/archive_{{ timestamp }}.tar.gz"
+        dest: "{{ local_dest }}/archive_{{ timestamp }}.tar.gz"
+        flat: yes
+
+    - name: Extract archive locally
+      delegate_to: localhost
+      ansible.builtin.unarchive:
+        src: "{{ local_dest }}/archive_{{ timestamp }}.tar.gz"
+        dest: "{{ local_dest }}"
+
+    - name: Clean up temporary archive on server
+      ansible.builtin.file:
+        path: "/tmp/archive_{{ timestamp }}.tar.gz"
+        state: absent
+
+    - name: Clean up temporary archive locally
+      delegate_to: localhost
+      ansible.builtin.file:
+        path: "{{ local_dest }}/archive_{{ timestamp }}.tar.gz"
+        state: absent

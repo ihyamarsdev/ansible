@@ -1,0 +1,10 @@
+---
+- name: Manage Komodo Service
+  hosts: komodo_agent
+  vars:
+    komodo_version: "v1.19.5"
+    komodo_pass_key: "uiCa9rohjai4ahGh8eux"
+    komodo_bind_ip: "0.0.0.0"
+    komodo_core_ip: "10.10.1.66"
+  roles:
+    - {role: dsi.komodo-agent}

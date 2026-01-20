@@ -1,0 +1,202 @@
+---
+- name: Migrasi Domain dan Konfigurasi MongoDB AI-Care
+  hosts: aicare_prod
+  become: yes
+  vars:
+    # Direktori Base
+    base_dir: "/home/aicare/public_html"
+    
+    # User Aplikasi
+    app_user: aicare
+    app_group: aicare
+
+    # List Service Lengkap
+    services:
+      - aicare-backend-api
+      - backoffice-marketplace
+      - klondike.ai-care.id
+      - oauth.ai-care.id
+      - ai-care-live-messaging
+      - be-srv.ai-care.id
+      - klondike-refund
+      - prescription.ai-care.id
+      - aicare-merchant-app
+      - medicine.ai-care.id
+      - backoffice.ai-care.id
+      - doctor-web-app
+      - mp-api.ai-care.id
+      - aicare-be-security
+
+    # Service dengan Pengecualian (Jangan ubah clm.digitalsekuriti.id)
+    exception_services:
+      - klondike.ai-care.id
+      - klondike-refund
+      - mp-api.ai-care.id
+
+    # Pattern file config yang dicari untuk replace domain
+    config_patterns:
+      - ".env"
+      - "config.py"
+      - "env-private"
+      - "env-public"
+
+  tasks:
+    # -------------------------------------------------------
+    # SECTION 1: SYSTEM LEVEL CERTIFICATES (Requires Root)
+    # -------------------------------------------------------
+    # - name: Ensure /etc/ssl/certs/ai-care.id directory exists
+    #   file:
+    #     path: /etc/ssl/certs/ai-care.id
+    #     state: directory
+    #     mode: '0755'
+
+    # - name: Copy Certificates from LetsEncrypt to System SSL Certs
+    #   copy:
+    #     src: "/etc/letsencrypt/live/ai-care.id/{{ item }}"
+    #     dest: "/etc/ssl/certs/ai-care.id/{{ item }}"
+    #     remote_src: yes
+    #     mode: '0644'
+    #   loop:
+    #     - mongod.pem
+    #     - USERTrustRSACertificationAuthority.crt
+
+    # - name: Update /etc/mongod.conf CAFile and certificateKeyFile
+    #   lineinfile:
+    #     path: /etc/mongod.conf
+    #     regexp: "{{ item.regexp }}"
+    #     line: "{{ item.line }}"
+    #     # Disisipkan setelah 'mode: requireTLS' agar masuk blok tls
+    #     insertafter: '^\s*mode:\s*requireTLS'
+    #   loop:
+    #     - { regexp: '^\s*certificateKeyFile:', line: '    certificateKeyFile: /etc/ssl/certs/ai-care.id/mongod.pem' }
+    #     - { regexp: '^\s*CAFile:', line: '    CAFile: /etc/ssl/certs/ai-care.id/USERTrustRSACertificationAuthority.crt' }
+
+    # -------------------------------------------------------
+    # SECTION 2: APP LEVEL CERTIFICATES (User: aicare)
+    # -------------------------------------------------------
+    - name: Ensure /home/aicare/public_html/certs directory exists
+      file:
+        path: "/home/aicare/public_html/certs"
+        state: directory
+        owner: "{{ app_user }}"
+        group: "{{ app_group }}"
+        mode: '0755'
+
+    - name: Copy Certificates to App Directory
+      copy:
+        src: "/etc/ssl/certs/ai-care.id/{{ item }}"
+        dest: "/home/aicare/public_html/certs/{{ item }}"
+        remote_src: yes
+        owner: "{{ app_user }}"
+        group: "{{ app_group }}"
+        mode: '0644'
+      loop:
+        - mongod.pem
+        - USERTrustRSACertificationAuthority.crt
+    
+    # -------------------------------------------------------
+    # SECTION 3: DOMAIN STRING REPLACEMENT
+    # -------------------------------------------------------
+    # - name: Find config files in all services
+    #   find:
+    #     paths: "{{ base_dir }}/{{ item }}/shared"
+    #     patterns: "{{ config_patterns }}"
+    #     recurse: yes
+    #     file_type: file
+    #   loop: "{{ services }}"
+    #   register: found_files
+
+    # - name: Replace digitalsekuriti.id with ai-care.id (STANDARD SERVICES)
+    #   replace:
+    #     path: "{{ item.1.path }}"
+    #     regexp: 'digitalsekuriti\.id'
+    #     replace: 'ai-care.id'
+    #   with_subelements:
+    #     - "{{ found_files.results }}"
+    #     - files
+    #   when: item.0.item not in exception_services
+    #   become_user: "{{ app_user }}"
+
+  #   - name: Replace digitalsekuriti.id with ai-care.id (EXCEPTION SERVICES - Skip clm.)
+  #     replace:
+  #       path: "{{ item.1.path }}"
+  #       regexp: '(?<!clm\.)digitalsekuriti\.id'
+  #       replace: 'ai-care.id'
+  #     with_subelements:
+  #       - "{{ found_files.results }}"
+  #       - files
+  #     when: item.0.item in exception_services
+  #     become_user: "{{ app_user }}"
+
+  #   # -------------------------------------------------------
+  #   # SECTION 4: SPECIFIC MONGO CONFIG UPDATES
+  #   # -------------------------------------------------------
+    
+  #   # 4a. Update Specific Config Lines in Python files
+  #   # Menggunakan lineinfile agar TIDAK menimpa password/host yg sudah ada
+    
+   # 1. Definisikan list service dalam variabel agar rapi (bisa ditaruh di vars juga)
+    - name: Define service list
+      set_fact:
+        target_services:
+          - prescription.ai-care.id
+          - be-srv.ai-care.id
+          - aicare-backend-api
+
+    # 2. Cek dulu apakah file config.py ada untuk setiap service
+    - name: Check if config.py exists for each service
+      stat:
+        path: "{{ base_dir }}/{{ item }}/shared/config/config.py"
+      loop: "{{ target_services }}"
+      register: service_config_check
+
+    # 3. Update tlsCAFile (Hanya jalan jika file ditemukan stat.exists)
+    - name: Update tlsCAFile line in config.py
+      lineinfile:
+        path: "{{ item.stat.path }}" # Mengambil path dari hasil stat
+        regexp: '^\s*["'']tlsCAFile["'']\s*:'
+        line: '"tlsCAFile": "/home/aicare/public_html/certs/USERTrustRSACertificationAuthority.crt",'
+      # Loop melalui hasil register, bukan list nama service lagi
+      loop: "{{ service_config_check.results }}"
+      loop_control:
+        label: "{{ item.item }}" # Agar output log tetap nama service, bukan json panjang
+      when: item.stat.exists # INI KUNCINYA: Skip jika file tidak ada
+      become_user: "{{ app_user }}"
+
+    # 4. Update tlsCertificateKeyFile (Hanya jalan jika file ditemukan)
+    - name: Update tlsCertificateKeyFile line in config.py
+      lineinfile:
+        path: "{{ item.stat.path }}"
+        regexp: '^\s*["'']tlsCertificateKeyFile["'']\s*:'
+        line: '"tlsCertificateKeyFile": "/home/aicare/public_html/certs/mongod.pem",'
+      loop: "{{ service_config_check.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.stat.exists
+      become_user: "{{ app_user }}"
+
+    # ---------------------------------------------------------
+    # Untuk backoffice .env (Single File)
+    # Kita cek juga supaya tidak error merah jika foldernya belum ada
+    # ---------------------------------------------------------
+    
+    - name: Check if backoffice .env exists
+      stat:
+        path: "{{ base_dir }}/backoffice.ai-care.id/shared/.env"
+      register: backoffice_env_check
+
+    - name: Update MONGO_DB_CA in backoffice .env
+      lineinfile:
+        path: "{{ base_dir }}/backoffice.ai-care.id/shared/.env"
+        regexp: '^MONGO_DB_CA='
+        line: 'MONGO_DB_CA=/home/aicare/public_html/certs/USERTrustRSACertificationAuthority.crt'
+      become_user: "{{ app_user }}"
+      when: backoffice_env_check.stat.exists # Skip jika file tidak ada
+
+    - name: Update MONGO_DB_CRT in backoffice .env
+      lineinfile:
+        path: "{{ base_dir }}/backoffice.ai-care.id/shared/.env"
+        regexp: '^MONGO_DB_CRT='
+        line: 'MONGO_DB_CRT=/home/aicare/public_html/certs/mongod.pem'
+      become_user: "{{ app_user }}"
+      when: backoffice_env_check.stat.exists

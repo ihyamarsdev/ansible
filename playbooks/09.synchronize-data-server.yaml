@@ -1,0 +1,52 @@
+---
+# - name: Compress target folder on Server 1
+#   hosts: server1
+#   gather_facts: false
+#   vars:
+#     source_dir: /data/files
+#     archive_path: /tmp/files.tar.gz
+#   tasks:
+#     - name: Create tar.gz archive of files
+#       ansible.builtin.archive:
+#         path: "{{ source_dir }}"
+#         dest: "{{ archive_path }}"
+#         format: gz
+
+- name: Download archive to local
+  hosts: localhost
+  gather_facts: false
+  vars:
+    
+    archive_path: /
+    local_archive_path: /tmp/files-from-server1.tar.gz
+  tasks:
+    - name: Fetch tar.gz from Server 1 to local
+      ansible.builtin.fetch:
+        src: "{{ archive_path }}"
+        dest: "{{ local_archive_path }}"
+        flat: yes
+      delegate_to: server1
+
+- name: Upload archive to Server 2 and extract
+  hosts: server2
+  gather_facts: false
+  vars:
+    remote_archive_path: /tmp/files.tar.gz
+    destination_dir: /data/files
+    local_archive_path: /tmp/files-from-server1.tar.gz
+  tasks:
+    - name: Upload tar.gz from local to Server 2
+      ansible.builtin.copy:
+        src: "{{ local_archive_path }}"
+        dest: "{{ remote_archive_path }}"
+
+    - name: Ensure destination directory exists
+      ansible.builtin.file:
+        path: "{{ destination_dir }}"
+        state: directory
+
+    - name: Extract files on Server 2
+      ansible.builtin.unarchive:
+        src: "{{ remote_archive_path }}"
+        dest: "{{ destination_dir }}"
+        remote_src: yes

@@ -1,0 +1,27 @@
+- name: Testing Task
+  hosts: vagrant-test
+  vars:
+    app_name: sirames.id
+  tasks:
+    - name: Install dependency
+      dnf:
+        name:
+          - epel-release
+          - certbot
+          - python3-certbot-nginx
+
+    - name: check directory certbot
+      command: which certbot
+      register: certbot_bin
+
+    - debug:
+        var: certbot_bin.stdout
+
+    - name: Create SSL with certbot
+      ansible.builtin.shell: certbot certonly --nginx -d {{ app_name }}
+      args:
+        executable: "{{ certbot_bin.stdout }}"
+      register: certbot_ssl
+
+    - debug:
+        var: certbot_ssl.stdout

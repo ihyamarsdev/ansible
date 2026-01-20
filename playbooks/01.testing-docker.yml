@@ -1,0 +1,38 @@
+- hosts: vagrant
+  become: yes
+  vars:
+    docker_network_name: my_network
+    docker_name: hello-world
+  roles:
+    - { role: geerlingguy.docker, tags: docker }
+
+  tasks:
+
+    - name: Create a network
+      community.docker.docker_network:
+        name: "{{ docker_network_name }}"
+        ipam_config:
+          - subnet: 172.23.27.0/24
+            gateway: 172.23.27.1
+            iprange: 172.23.27.0/26
+
+    - name: Create a data container
+      community.docker.docker_container:
+        name: "{{ docker_name }}"
+        state: started
+        restart: true
+        restart_policy: unless-stopped
+        image: nginx
+        ports:
+          - 8000:80
+        networks:
+          - name: "{{ docker_network_name }}"
+            ipv4_address: 172.23.27.18
+
+    - name: Get facts on current container
+      community.docker.current_container_facts:
+
+    - name: Print information on current container when running in a container
+      ansible.builtin.debug:
+        msg: "Container ID is {{ ansible_module_container_id }}"
+      when: ansible_module_running_in_container

@@ -1,0 +1,33 @@
+---
+- name: Hapus mapping /etc/hosts untuk IP 10.10.x.x
+  hosts: "{{ ansible_limit | default(0) }}"
+
+  vars:
+    hosts_file: /etc/hosts
+    # Cocokkan baris aktif yang diawali IP 10.10.x.x (spasi/tabs di depan diperbolehkan)
+    ten_ten_regex: '^\s*10\.10\.(?:[0-9]{1,3})\.(?:[0-9]{1,3})\b'
+
+  tasks:
+    - name: (Opsional) Hilangkan atribut immutable (abaikan jika tidak ada)
+      command: chattr -i {{ hosts_file }}
+      register: chattr_hosts
+      failed_when: false
+      changed_when: chattr_hosts.rc == 0
+
+    - name: Hapus semua baris mapping yang mengarah ke 10.10.x.x
+      lineinfile:
+        path: "{{ hosts_file }}"
+        state: absent
+        regexp: "{{ ten_ten_regex }}"
+        backup: true
+
+    - name: Tampilkan baris sisa yang masih memuat 10.10.* (untuk verifikasi)
+      shell: "grep -nE '^\\s*10\\.10\\.' {{ hosts_file }} || true"
+      register: remaining
+      changed_when: false
+
+    - name: Ringkasan
+      debug:
+        msg:
+          - "Sisa baris 10.10.x.x di {{ hosts_file }}:"
+          - "{{ remaining.stdout | default('Tidak ada') }}"

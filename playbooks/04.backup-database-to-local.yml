@@ -1,0 +1,46 @@
+---
+- name: Backup PostgreSQL Database
+  hosts: aicare-stg.digitalsekuriti.id
+  become: yes
+  # vars_files:
+  #   - vault.yml
+  vars:
+    db_name: "aicare_mp" # Change this to your database name
+    db_user: "aicare_mp" # Change this to your database user
+    db_password: "gc4hvwcdpW7NzXtCL4WHnns7j7z4qpdnXMz"
+    backup_file: "/home/ihya/backup/database/{{ db_name }}_backup_{{ ansible_date_time.iso8601 }}.sql" # Backup file path on the remote server
+    local_backup_dir: "/home/ihya/" # Change this to your local backup directory
+
+  tasks:
+    # - name: Include secret variables
+    #   include_vars: "{{ playbook_dir }}/../vaults/secrets.yml"
+
+    # - name: Ensure PostgreSQL is installed (RHEL/CentOS)
+    #   dnf:
+    #     name: postgresql
+    #     state: present
+
+    - name: Dump an existing database to a file
+      community.postgresql.postgresql_db:
+        name: "{{ db_name }}"
+        login_user: "{{ db_user }}"
+        login_password: "{{ db_password }}"
+        state: dump
+        target: "{{ backup_file }}"
+      register: backup_result
+
+    # - name: Check if backup was successful
+    #   debug:
+    #     msg: "Backup was successful"
+    #   when: backup_result.rc == 0
+
+    # - name: Copy backup file to local machine
+    #   fetch:
+    #     src: "{{ backup_file }}"
+    #     dest: "{{ local_backup_dir }}"
+    #     flat: yes
+
+    # - name: Clean up backup file on remote server
+    #   file:
+    #     path: "{{ backup_file }}"
+    #     state: absent

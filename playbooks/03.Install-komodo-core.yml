@@ -1,0 +1,39 @@
+- hosts: komodo_core
+  vars:
+    app_name: komodo.digitalsekuriti.id
+    nginx_dir: /etc/nginx/conf.d
+
+    komodo_dir: /opt/komodo
+
+    komodo_version: latest
+    komodo_db_username: admin
+    komodo_db_password: xeey3Iex6vooph7iel0h
+
+    komodo_title: DSI Komodo
+
+    komodo_pass_key: uiCa9rohjai4ahGh8eux
+    komodo_webhook_secret: Tathi5epaiR2Su1aiGha
+    komodo_jwt_secret: Tuvo7ohJooLeegohliey
+
+    module_nginx_version: "1.24"
+  roles:
+    - { role: geerlingguy.docker, tags: docker }
+    - { role: dsi.nginx, tags: nginx_install }
+    - { role: dsi.komodo, tags: komodo }
+
+  tasks:
+    - name: Copy template nginx file
+      template:
+        src: "{{ playbook_dir }}/../templates/komodo/nginx.conf.j2"
+        dest: "{{ nginx_dir }}/komodo.digitalsekuriti.id.conf"
+        owner: root
+        group: root
+        mode: 0644
+      tags: nginx
+
+    - name: reload nginx
+      service:
+        name: nginx
+        state: restarted
+        enabled: true
+      tags: nginx

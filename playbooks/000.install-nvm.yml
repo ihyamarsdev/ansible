@@ -1,0 +1,14 @@
+##
+# ansible-playbook playbooks/00.install-nvm.yml
+##
+
+- name: Setup environment nvm
+  hosts: vagrant
+  become: yes
+  vars:
+    # NVM
+    node_version: "20.17.0"
+    app_user: "aicare"
+
+  roles:
+    - role: dsi.nvm

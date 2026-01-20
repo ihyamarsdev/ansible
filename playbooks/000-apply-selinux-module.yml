@@ -1,0 +1,69 @@
+##
+# ansible-playbook setup-environment/000-apply-selinux-module.yml
+##
+
+---
+- name: Apply SELinux module aicare
+  hosts: yudas01.digitalsekuriti.id
+  become: true
+  vars:
+    my_selinux_modules:
+      - my-appprivate
+      - my-chronyc
+      - my-chronyd
+      - my-klondike
+      - my-mp-public
+      - my-mp
+      - my-node
+      - my-node2
+      - my-nodehomeaica
+      - my-phpfpm
+      - my-pm2
+      - my-PM2v530God
+      - my-PM2v530God2
+      - my-uwsgi-be-srv
+      - my-uwsgi-log
+      - my-uwsgi-mongo
+      - my-uwsgi
+      - my-uwsgi2
+      - uwsgi-be-srv
+
+  tasks:
+    - name: Allow SElinux Rule
+      seboolean:
+        name: "{{ item }}"
+        state: yes
+        persistent: yes
+      with_items:
+        - httpd_read_user_content
+        - httpd_enable_homedirs
+        - httpd_can_network_connect_db
+        - httpd_can_network_connect
+        - nis_enabled
+
+    - name: Ensure destination path is present
+      file:
+        path: /tmp/selinux
+        state: directory
+
+    - name: Copy SELinux type enforcement file
+      copy:
+        src: "{{ playbook_dir }}/../files/selinux/"
+        dest: "/tmp/selinux/"
+
+    - name: Compile SELinux module file
+      shell: checkmodule -M -m -o /tmp/selinux/{{ item }}.mod /tmp/selinux/{{ item }}.te
+      with_items: "{{ my_selinux_modules }}"
+
+    - name: Build SELinux policy package
+      shell: semodule_package -o /tmp/selinux/{{ item }}.pp -m /tmp/selinux/{{ item }}.mod
+      with_items: "{{ my_selinux_modules }}"
+
+    - name: Load SELinux policy package
+      shell: semodule -i /tmp/selinux/{{ item }}.pp
+      with_items: "{{ my_selinux_modules }}"
+
+    - name: Remove temporary files
+      file:
+        path: /tmp/selinux
+        state: absent

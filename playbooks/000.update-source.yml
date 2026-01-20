@@ -1,0 +1,21 @@
+- hosts: 127.0.0.1
+  connection: local
+  become: true
+
+  tasks:
+    - name: Update source code
+      ansible.builtin.apt:
+        update_cache: true
+
+    - name: Upgrade the OS (apt-get dist-upgrade)
+      ansible.builtin.apt:
+        upgrade: dist
+
+    - shell:
+        cmd: date
+      environment: LANG=id_ID
+      register: date_result
+
+    - name: Check if update was successful
+      debug:
+        msg: "{{ date_result.stdout }}"

@@ -1,0 +1,9 @@
+- hosts: "{{ ansible_limit | default(0) }}"
+  vars:
+  roles:
+  - role: dns
+    dns_servers:
+      - 10.10.1.16
+      - 8.8.8.8
+      - 8.8.4.4
+    dns_dnssec: true

@@ -1,0 +1,58 @@
+- name: Backup and transfer files
+  hosts: "{{ ansible_limit | default(0) }}"
+  vars:
+    rsync_server: 10.10.1.34
+    backups:
+      - { path: "/home/aicare", dest: "{{ local_backup_dir }}/home-aicare.gz" }
+      - { path: "/etc/nginx", dest: "{{ local_backup_dir }}/nginx-aicare.gz" }
+      - {
+          path: "/etc/systemd/system/aicare-*",
+          dest: "{{ local_backup_dir }}/systemd-aicare.gz",
+        }
+      - { path: "/opt", dest: "{{ local_backup_dir }}/opt.gz" }
+      - { path: "/etc/cron.d", dest: "{{ local_backup_dir }}/cron.gz" }
+
+    # {{ ansible_date_time.date }}_{{ ansible_date_time.time | regex_replace(':', '-') }}
+    local_backup_dir: "/home/ihya/yudas"
+
+  tasks:
+    - name: Ensure backup directory exists on src server
+      file: 
+        path: "{{ local_backup_dir }}"
+        state: directory
+        owner: ihya
+        group: ihya
+        mode: 0755
+
+    - name: check backup file
+      stat:
+        path: "{{ item.dest }}"
+      with_items: "{{ backups }}"
+      register: backup_stat
+
+    - name: Create a backup archive with community.general.archive
+      community.general.archive:
+        path: "{{ item.path }}"
+        dest: "{{ item.dest}}"
+        format: gz
+      with_items: "{{ backups }}"
+      when: not backup_stat.results[item_index].stat.exists
+      loop: "{{ backups }}"
+      loop_control:
+        index_var: item_index
+
+    - name: Ensure backup directory exists on remote server
+      delegate_to: yudas01.digitalsekuriti.id
+      file:
+        path: "{{ local_backup_dir }}"
+        state: directory
+        owner: ihya
+        group: ihya
+        mode: 0755
+
+    - name: Transfer backup archive to remote server using rsync
+      delegate_to: "{{ rsync_server }}"
+      synchronize:
+        src: "{{ local_backup_dir }}"
+        dest: "{{ local_backup_dir }}"
+        mode: push

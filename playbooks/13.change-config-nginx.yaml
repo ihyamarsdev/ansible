@@ -1,0 +1,110 @@
+---
+- name: Setup Nginx Configs for AI-Care Migration
+  hosts: katherine
+  become: yes
+  vars:
+    # Path sertifikat di komputer lokal (Ansible Controller)
+    local_cert_path: "{{ playbook_dir }}/../files/new-certs/" 
+    # Tujuan sertifikat di server
+    remote_cert_path: "/etc/letsencrypt/live/ai-care.id/"
+    # Path konfigurasi Nginx
+    nginx_conf_path: "/etc/nginx/conf.d"
+    backup_path: "/etc/nginx/backups.conf.d"
+
+  tasks:
+    # -------------------------------------------------------
+    # 1. Manage Certificates
+    # -------------------------------------------------------
+    - name: Create directory for Let's Encrypt certificates
+      file:
+        path: "{{ remote_cert_path }}"
+        state: directory
+        mode: '0755'
+
+    - name: Copy certificates to server
+      copy:
+        src: "{{ local_cert_path }}"
+        dest: "{{ remote_cert_path }}/"
+        mode: '0644'
+        # Pastikan folder lokal Anda berisi file cert yang dibutuhkan
+
+    # # -------------------------------------------------------
+    # # 2. Backup & Duplicate Configs
+    # # -------------------------------------------------------
+    # - name: Create backup directory
+    #   file:
+    #     path: "{{ backup_path }}"
+    #     state: directory
+    #     mode: '0755'
+
+    # - name: Find original digitalsekuriti config files
+    #   find:
+    #     paths: "{{ nginx_conf_path }}"
+    #     patterns: "*digitalsekuriti.id*.conf"
+    #   register: original_configs
+
+    # - name: Backup original configs to backups.conf.d
+    #   copy:
+    #     src: "{{ item.path }}"
+    #     dest: "{{ backup_path }}/{{ item.path | basename }}"
+    #     remote_src: yes
+    #   loop: "{{ original_configs.files }}"
+    #   loop_control:
+    #     label: "{{ item.path | basename }}"
+
+    # - name: Create new ai-care configs based on original files
+    #   copy:
+    #     src: "{{ item.path }}"
+    #     dest: "{{ nginx_conf_path }}/{{ item.path | basename | replace('digitalsekuriti.id', 'ai-care.id') }}"
+    #     remote_src: yes
+    #   loop: "{{ original_configs.files }}"
+    #   loop_control:
+    #     label: "Creating {{ item.path | basename | replace('digitalsekuriti.id', 'ai-care.id') }}"
+
+    # -------------------------------------------------------
+    # 3. Replace Domain Content
+    # -------------------------------------------------------
+    # - name: Find newly created ai-care config files
+    #   find:
+    #     paths: "{{ nginx_conf_path }}"
+    #     patterns: "*ai-care.id*.conf"
+    #   register: new_configs
+
+    # - name: Replace 'digitalsekuriti.id' with 'ai-care.id' in content
+    #   replace:
+    #     path: "{{ item.path }}"
+    #     regexp: 'digitalsekuriti\.id'
+    #     replace: 'ai-care.id'
+    #   loop: "{{ new_configs.files }}"
+
+    # -------------------------------------------------------
+    # 4. Replace SSL Chain
+    # -------------------------------------------------------
+    # - name: Update ssl_trusted_certificate chain filename
+    #   replace:
+    #     path: "{{ item.path }}"
+    #     # Regex: Cari baris yg punya ssl_trusted_certificate, tangkap grup sebelum chain.pem
+    #     regexp: '(^\s*ssl_trusted_certificate\s+.*/)([^/;]+)(;.*)'
+    #     replace: '\1USERTrustRSACertificationAuthority.crt\3'
+    #   loop: "{{ new_configs.files }}"
+
+    # -------------------------------------------------------
+    # 5. Cleanup Original Files
+    # -------------------------------------------------------
+    # - name: Remove original digitalsekuriti config files from conf.d
+    #   file:
+    #     path: "{{ item.path }}"
+    #     state: absent
+    #   loop: "{{ original_configs.files }}"
+    #   loop_control:
+    #     label: "Deleting {{ item.path | basename }}"
+
+    # Optional: Test Nginx (Uncomment jika ingin otomatis cek)
+    # - name: Test Nginx Configuration
+    #   command: nginx -t
+    #   register: nginx_test
+    #   ignore_errors: yes
+    
+    # - name: Show Nginx Test Result
+    #   debug:
+    #     var: nginx_test.stderr

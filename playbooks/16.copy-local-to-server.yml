@@ -1,0 +1,18 @@
+---
+- name: Copy File/Folder from Local to Server (Upload)
+  hosts: all
+  gather_facts: false
+  vars_prompt:
+    - name: local_path
+      prompt: "Enter the LOCAL source file/folder path (e.g., ./build/)"
+      private: no
+    - name: remote_dest
+      prompt: "Enter the SERVER destination path (e.g., /opt/app/)"
+      private: no
+
+  tasks:
+    - name: Copy file/folder to server
+      ansible.builtin.copy:
+        src: "{{ local_path }}"
+        dest: "{{ remote_dest }}"
+        mode: preserve

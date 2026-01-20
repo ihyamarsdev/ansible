@@ -1,0 +1,42 @@
+---
+- name: Insert shell customization into User .bashrc
+  hosts: "{{ ansible_limit | default(0) }}"
+  become: yes # Run as root to modify user files if necessary
+  vars:
+    user: ihya
+    bashrc_path: "/home/{{ user }}/.bashrc" # Path to .bashrc for the current user
+    shell_customization: |
+      _GREEN=$(tput setaf 2)
+      _BLACK=$(tput setaf 0)
+      _WHITE=$(tput setaf 7)
+      _BLUE=$(tput setaf 4)
+      _RED=$(tput setaf 1)
+      _RESET=$(tput sgr0)
+      _BOLD=$(tput bold)
+      _YELLOW=$(tput setaf 3)
+      _CYAN=$(tput setaf 6)
+      export PS1="${_WHITE}[${_BLUE}\u${_YELLOW}@${_GREEN}\h:${_CYAN}\w${_WHITE}]${_BOLD}\$ ${_RESET}"
+
+  tasks:
+    - name: Ensure .bashrc exists
+      file:
+        path: "{{ bashrc_path }}"
+        state: touch # Creates the file if it doesn't exist
+
+    # - name: Insert shell customization into .bashrc
+    #   blockinfile:
+    #     path: "{{ bashrc_path }}"
+    #     block: "{{ shell_customization }}"
+    #     marker: "# {mark} ANSIBLE MANAGED BLOCK - SHELL CUSTOMIZATION"
+    #     create: yes # Ensures the file is created if it doesn't exist
+    #   notify: Reload bashrc
+
+    - name: Remove customization block
+      blockinfile:
+        path: "{{ bashrc_path }}"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK - SHELL CUSTOMIZATION"
+        state: absent
+
+  handlers:
+    - name: Reload bashrc
+      shell: source "{{ bashrc_path }}"

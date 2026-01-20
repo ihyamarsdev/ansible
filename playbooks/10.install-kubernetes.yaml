@@ -1,0 +1,164 @@
+- name: Install Kubernetes
+  hosts: alma
+  vars:
+    k3s_version: "v1.27.2+k3s1"
+    k3s_token: "12345678"
+    rancher_namespace: "cattle-system"
+
+    cert_manager_version: "v1.17.1"
+    cert_manager_namespace: "cert-manager"
+    cert_manager_path: "/tmp/"
+
+    helm_version: "v3.17.2" # Replace with the desired Helm version
+    helm_os: "linux-amd64" # Replace with the appropriate OS/architecture
+    helm_dest: "/usr/bin/helm"
+
+    hostname: "{{ ansible_host }}.sslip.io" # Ganti dengan IP node Linux Anda
+    bootstrap_password: "admin"
+
+    python_packages:
+      - name: kubernetes
+        version: "32.0.1"
+      - name: PyYAML
+        version: "6.0.2"
+      - name: jsonpatch
+        version: "1.33"
+  tasks:
+
+    - name: Install the packaging library
+      ansible.builtin.pip:
+        name: packaging
+        state: present
+
+    - name: Install required Python packages
+      ansible.builtin.pip:
+        name: "{{ item.name }}=={{ item.version }}"
+        state: present
+      with_items: "{{ python_packages }}"
+
+    - name: Download K3s install script
+      ansible.builtin.get_url:
+        url: https://get.k3s.io/
+        timeout: 120
+        dest: /usr/local/bin/k3s-install.sh
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Download K3s binary
+      ansible.builtin.command:
+        cmd: sudo /usr/local/bin/k3s-install.sh -s - server --cluster-init
+      environment:
+        INSTALL_K3S_SKIP_START: "true"
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        K3S_TOKEN: "{{ k3s_token }}"
+
+    - name: Ensure /usr/bin directory exists
+      file:
+        path: /usr/bin
+        state: directory
+        mode: 0755
+
+    - name: Download Helm binary
+      get_url:
+        url: "https://get.helm.sh/helm-{{ helm_version }}-{{ helm_os }}.tar.gz"
+        dest: /tmp/helm.tar.gz
+        mode: "0644"
+
+    - name: Extract Helm binary
+      unarchive:
+        src: /tmp/helm.tar.gz
+        dest: /tmp
+        remote_src: yes
+        creates: /tmp/{{ helm_os }}/helm
+
+    - name: Move Helm binary to /usr/bin
+      copy:
+        src: /tmp/{{ helm_os }}/helm
+        dest: "{{ helm_dest }}"
+        mode: "0755"
+        remote_src: yes
+
+    - name: Clean up temporary files
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /tmp/helm.tar.gz
+        - /tmp/{{ helm_os }}
+
+    - name: Verify Helm installation
+      command: "{{ helm_dest }} version"
+      register: helm_version_output
+      changed_when: false
+
+    - name: Display Helm version
+      debug:
+        msg: "{{ helm_version_output.stdout }}"
+
+    - name: Ensure k3s.yaml has 644 permissions
+      become: true
+      file:
+        path: /etc/rancher/k3s/k3s.yaml
+        mode: "0644"
+
+    - name: Ensure the .kube directory exists
+      file:
+        path: "~/.kube"
+        state: directory
+        mode: "0755"
+
+    - name: Copy k3s.yaml to kube config using cp
+      command: "cp /etc/rancher/k3s/k3s.yaml ~/.kube/config"
+
+    - name: Add Rancher Helm repository
+      kubernetes.core.helm_repository:
+        name: rancher-latest
+        repo_url: https://releases.rancher.com/server-charts/latest
+
+    - name: Create Rancher namespace
+      kubernetes.core.k8s:
+        kind: Namespace
+        name: "{{ rancher_namespace }}"
+        state: present
+
+    - name: Download Cert-Manager CRDs.
+      ansible.builtin.get_url:
+        url: https://github.com/cert-manager/cert-manager/releases/download/{{ cert_manager_version }}/cert-manager.crds.yaml
+        dest: "{{ cert_manager_path }}/cert-manager.crds.yaml"
+        mode: "0664"
+
+    - name: Apply metrics-server manifest to the cluster.
+      kubernetes.core.k8s:
+        state: present
+        src: "{{cert_manager_path}}/cert-manager.crds.yaml"
+
+    - name: Add Jetstack Helm repository
+      kubernetes.core.helm_repository:
+        name: jetstack
+        repo_url: https://charts.jetstack.io
+
+    - name: Install Cert-Manager using Helm
+      kubernetes.core.helm:
+        name: cert-manager
+        chart_ref: jetstack/cert-manager
+        namespace: "{{ cert_manager_namespace }}"
+        create_namespace: yes
+        state: present
+
+    - name: Add Rencher Helm repository
+      kubernetes.core.helm_repository:
+        name: rancher-latest
+        repo_url: https://releases.rancher.com/server-charts/latest
+
+    - name: Install Rencher using Helm
+      kubernetes.core.helm:
+        name: rancher
+        chart_ref: rancher-latest/rancher
+        namespace: "{{ rancher_namespace }}"
+        create_namespace: yes
+        state: present
+        values:
+          replicas: 3
+          hostname: "{{ hostname }}"
+          bootstrapPassword: "{{ bootstrap_password }}"

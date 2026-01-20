@@ -1,0 +1,7 @@
+- name: install elasticsearch
+  hosts: ubuntu
+  vars:
+    development_mode: false
+  roles:
+    - role: dsi.elasticsearch
+
